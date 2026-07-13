@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>양자 시스템 AC 노이즈 제거 기술</title>
+
+<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/moonspam/NanumSquare@2.0/nanumsquare.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<style>
+:root{
+  --bg:#111214;
+  --text:#f2f3f5;
+  --text-dim:#9aa0aa;
+  --accent:#4fc3f7;
+  --line: rgba(255,255,255,0.14);
+  --noise-color:#c97a68;
+  --font-kr: 'NanumSquareAc', 'NanumSquare', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{ height:100%; background:var(--bg); color:var(--text); font-family:var(--font-kr); overflow:hidden; -webkit-font-smoothing:antialiased; }
+::selection{ background:var(--accent); color:#0a1216; }
+
+#stage-wrap{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); }
+#stage{ position:relative; width:min(100vw, 177.78vh); height:min(100vh, 56.25vw); background:var(--bg); overflow:hidden; box-shadow:0 0 0 1px var(--line); }
+
+.slide{
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; justify-content:center;
+  padding: clamp(28px,4.2vw,64px) clamp(40px,6.5vw,100px);
+  opacity:0; pointer-events:none;
+  transition: opacity .4s ease;
+}
+.slide.active{ opacity:1; pointer-events:auto; }
+
+.slide-no{ position:absolute; top:22px; right:32px; font-family:var(--font-mono); font-size:12px; color:var(--text-dim); }
+
+.eyebrow{ font-family:var(--font-mono); font-size:13px; letter-spacing:.08em; color:var(--accent); margin-bottom:16px; }
+
+.headline{ font-weight:800; font-size: clamp(26px, 3.6vw, 42px); line-height:1.3; margin-bottom:22px; }
+
+.context-line{
+  font-weight:400; font-size:15px; color:var(--text-dim); line-height:1.6;
+  max-width:70ch; margin-bottom:22px; padding-bottom:18px; border-bottom:1px solid var(--line);
+}
+
+.bullets{ list-style:none; display:flex; flex-direction:column; gap:16px; max-width:64ch; }
+.bullets li{ position:relative; padding-left:20px; font-size: clamp(15px,1.25vw,18px); line-height:1.65; color:#dcdfe4; }
+.bullets li::before{ content:''; position:absolute; left:0; top:9px; width:7px; height:7px; background:var(--accent); }
+.bullets li b{ color:var(--text); font-weight:700; }
+.bullets .sub{ list-style:none; margin-top:8px; margin-left:20px; display:flex; flex-direction:column; gap:6px; }
+.bullets .sub li{ font-size:14px; color:var(--text-dim); padding-left:16px; }
+.bullets .sub li::before{ background:var(--text-dim); width:5px; height:5px; top:8px; }
+
+.split{ display:grid; grid-template-columns: 1.1fr 1fr; gap: clamp(30px,4.5vw,60px); align-items:center; }
+
+.panel{ border:1px solid var(--line); border-radius:4px; width:100%; height: clamp(260px,34vw,420px); position:relative; }
+.panel canvas{ width:100%; height:100%; display:block; }
+
+.caption{ margin-top:12px; font-family:var(--font-mono); font-size:11.5px; color:var(--text-dim); display:flex; gap:18px; flex-wrap:wrap; }
+.caption span{ display:inline-flex; align-items:center; gap:6px; }
+.caption i{ width:9px; height:9px; display:inline-block; }
+
+.plain-btn{
+  margin-top:16px; display:inline-block;
+  background:transparent; border:1px solid var(--line); color:var(--text);
+  font-family:var(--font-mono); font-size:12.5px; padding:8px 14px;
+  cursor:pointer; letter-spacing:.03em;
+}
+.plain-btn:hover{ border-color:var(--accent); color:var(--accent); }
+
+.slider-row{ display:flex; align-items:center; gap:10px; margin-top:18px; font-family:var(--font-mono); font-size:12.5px; color:var(--text-dim); }
+.slider-row input[type=range]{ accent-color:var(--accent); width:150px; }
+.slider-row .val{ color:var(--text); min-width:34px; }
+
+.footnote{ margin-top:20px; font-family:var(--font-mono); font-size:11px; color:var(--text-dim); line-height:1.6; max-width:78ch; }
+
+/* ---- title slide ---- */
+#slide-0{ align-items:center; text-align:center; }
+.title-main{ font-weight:800; font-size: clamp(38px,5.6vw,64px); line-height:1.28; }
+.title-main .accent{ color:var(--accent); }
+.title-divider{ width:120px; height:1px; background:var(--line); margin:26px auto; }
+.title-names{ font-family:var(--font-kr); font-weight:400; font-size: clamp(16px,1.5vw,19px); color:var(--text-dim); }
+.title-names b{ color:var(--text); font-weight:700; }
+
+/* ---- nav ---- */
+#nav{ position:absolute; left:0; right:0; bottom:0; height:56px; display:flex; align-items:center; justify-content:center; gap:10px; }
+.dot-btn{ width:7px; height:7px; border-radius:50%; background:var(--line); border:none; cursor:pointer; padding:0; }
+.dot-btn.active{ background:var(--accent); }
+.nav-edge{ position:absolute; top:0; bottom:56px; width:8%; cursor:pointer; background:transparent; border:none; }
+#nav-prev{ left:0; } #nav-next{ right:0; }
+</style>
+</head>
+<body>
+
+<div id="stage-wrap">
+  <div id="stage">
+
+    <!-- ============ SLIDE 0 : TITLE ============ -->
+    <section class="slide active" id="slide-0">
+      <h1 class="title-main">양자 시스템<br><span class="accent">AC 노이즈 제거 기술</span></h1>
+      <div class="title-divider"></div>
+      <p class="title-names"><b>20923 유한결</b>, <b>20925 이승민</b></p>
+    </section>
+
+    <!-- ============ SLIDE 1 : 탐구 동기 ============ -->
+    <section class="slide" id="slide-1">
+      <div class="slide-no">1 / 5</div>
+      <div class="eyebrow">01</div>
+      <h2 class="headline">탐구 동기</h2>
+      <p class="context-line">자율교육과정 보고서 + 서울대 컴공과 특허 — 양자 기술을 통한 교류 전원에 의해 발생하는 잡음을 상쇄하는 방법</p>
+      <ul class="bullets">
+        <li>양자컴퓨터의 현주소 – 상용화 한계 : <b>Q-bit의 중첩상태는 사소한 노이즈에도 매우 큰 영향을 받음</b>, 따라서 안정적 유지가 어려움</li>
+        <li>양자 기술을 통한 교류 전원 잡음 상쇄 관련 논문을 읽고 <b>Qbit의 예민함을 긍정적으로 이용한 사례</b>를 알게 됨</li>
+      </ul>
+      <p class="footnote">참고 특허 · J. You, J. Kang, T. Kim, "Method and System for Canceling Noise Caused by an AC Power in a Quantum System", 대한민국 특허출원 10-2025-0214172 (2025.12.30 출원)</p>
+    </section>
+
+    <!-- ============ SLIDE 2 : 탐구 내용 (1/2) ============ -->
+    <section class="slide" id="slide-2">
+      <div class="slide-no">2 / 5</div>
+      <div class="eyebrow">02 · 교류 전원과 전자기 유도</div>
+      <div class="split">
+        <div>
+          <h2 class="headline">탐구 내용 (1/2)</h2>
+          <ul class="bullets">
+            <li><b>교류 전원</b> : 일반적으로 쓰이는 전력 공급 방식으로, 전압이 지속적으로 바뀜</li>
+            <li>물리학 수업 시간에 배운 <b>전자기 유도</b>를 이용한 발전기는 교류 유도기전력을 발생시키며, 이때 도선 내부에서는 자기장 간섭(노이즈)가 발생하게 됨
+              <ul class="sub"><li>사인파 형태로 유도기전력이 만들어지기 때문</li></ul>
+            </li>
+          </ul>
+          <div class="slider-row">
+            <label for="gen-speed">회전 속도</label>
+            <input type="range" id="gen-speed" min="0.2" max="3" step="0.1" value="1">
+            <span class="val" id="gen-speed-val">1.0×</span>
+          </div>
+        </div>
+        <div>
+          <div class="panel"><canvas id="gen-canvas"></canvas></div>
+          <div class="caption">
+            <span><i style="background:var(--accent)"></i>유도기전력 (사인파)</span>
+            <span><i style="background:#e8e8e8"></i>코일 속 전류의 실제 흐름</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SLIDE 3 : 탐구 내용 (2/2) ============ -->
+    <section class="slide" id="slide-3">
+      <div class="slide-no">3 / 5</div>
+      <div class="eyebrow">02 · 노이즈 측정과 역위상 상쇄</div>
+      <div class="split">
+        <div>
+          <h2 class="headline">탐구 내용 (2/2)</h2>
+          <ul class="bullets">
+            <li><b>양자 기술을 이용한 노이즈의 측정</b> : AC 전원이 양자컴퓨터로 들어올 때의 AC의 주파수(보통 60Hz)가 큐비트(이온)에 영향을 주어 그와 유사한 진동수로 변조시킴 → 큐비트가 어느 주기로 영향을 받는지를 측정
+                <ul class="sub"><li>램지 분광법(Ramsey spectroscopy)</li></ul>
+            </li>
+            <li>측정된 주기를 이용해 <b>역위상의 파동 생성</b>, 노이즈 상쇄 → 양자컴퓨터(큐비트 이온) 안정화</li>
+          </ul>
+          <div class="slider-row">
+            <label for="noise-freq">노이즈 주파수</label>
+            <input type="range" id="noise-freq" min="0.3" max="3" step="0.1" value="1">
+            <span class="val" id="noise-freq-val">1.0×</span>
+          </div>
+          <button class="plain-btn" id="cancel-toggle">노이즈 상쇄 : ON</button>
+        </div>
+        <div>
+          <div class="panel"><canvas id="noise-canvas"></canvas></div>
+          <div class="caption">
+            <span><i style="background:var(--noise-color)"></i>AC 노이즈 전류·자기장</span>
+            <span><i style="background:var(--accent)"></i>역위상 상쇄 전류·자기장</span>
+            <span><i style="background:#e8e8e8"></i>큐비트(이온)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SLIDE 4 : 요약 ============ -->
+    <section class="slide" id="slide-4">
+      <div class="slide-no">4 / 5</div>
+      <div class="eyebrow">03</div>
+      <h2 class="headline">요약</h2>
+      <ul class="bullets">
+        <li>Q-bit의 예민함 → <b>노이즈 상쇄 기술</b>로 긍정적으로 응용</li>
+        <li>전자기 유도로 만들어지는 교류 전원의 사인파 → 양자컴퓨터에 <b>노이즈</b>로 작용</li>
+        <li>램지 분광법으로 노이즈 주기 측정 → <b>역위상 파동</b>으로 상쇄 → 큐비트(이온) 안정화</li>
+      </ul>
+      <p class="title-names" style="margin-top:36px;">감사합니다 · <b>20923 유한결</b>, <b>20925 이승민</b></p>
+    </section>
+
+    <button class="nav-edge" id="nav-prev" aria-label="이전"></button>
+    <button class="nav-edge" id="nav-next" aria-label="다음"></button>
+    <div id="nav"></div>
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
